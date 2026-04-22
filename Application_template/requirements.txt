@@ -1,0 +1,2 @@
+boto3        # For S3
+psycopg2-binary  # For RDS (PostgreSQL example)

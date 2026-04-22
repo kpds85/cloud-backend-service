@@ -1,0 +1,34 @@
+image: node:18
+
+stages:
+  - build
+  - deploy
+
+variables:
+  AWS_DEFAULT_REGION: "us-east-1"
+
+.auth:
+  id_tokens:
+    GITLAB_OIDC_TOKEN:  
+      aud: https://gitlab.com
+
+before_script:
+    - |
+      # Install tools (Required for hashicorp/terraform image)
+      apk add --no-cache curl unzip bash aws-cli libc6-compat
+      
+      echo "DEBUG: Attempting to assume role: ${AWS_DEPLOY_ROLE_ARN}"
+      
+      # Assume Role and Export Credentials
+      export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" \
+      $(aws sts assume-role-with-web-identity \
+        --role-arn "${AWS_DEPLOY_ROLE_ARN}" \
+        --role-session-name "GitLab-TF-${CI_PIPELINE_ID}" \
+        --web-identity-token "${GITLAB_OIDC_TOKEN}" \
+        --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' \
+        --output text))
+        echo "DEBUG: Successfully assumed role and set AWS credentials, value of AWS_ACCESS_KEY_ID is ${AWS_ACCESS_KEY_ID}"
+
+build_and_push_appimage:
+ extends: [.auth]
+ stage: build
