@@ -32,3 +32,4 @@ before_script:
 build_and_push_appimage:
  extends: [.auth]
  stage: build
+ script: ["ls"]
