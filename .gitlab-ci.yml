@@ -42,7 +42,6 @@ build_and_deploy_dev:
     - cd Application_template
     - docker build -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    - apk add --no-cache aws-cli
     # - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
     - echo "Deployment to Dev will be done once uncommented the lamda update code in pipeline !!!"
 
@@ -60,7 +59,6 @@ deploy_test:
     # Re-tag and Push to Test ECR
     - docker tag $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    - apk add --no-cache aws-cli
     - echo "Deployment to Test will be done once uncommented the lamda update code in pipeline !!!"
     # - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
 
@@ -79,6 +77,5 @@ deploy_prod:
     # Re-tag and Push to Prod ECR
     - docker tag $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    - apk add --no-cache aws-cli
     - echo "Deployment to Prod will be done once uncommented the lamda update code in pipeline !!!"
     # - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
