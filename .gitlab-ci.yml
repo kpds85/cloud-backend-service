@@ -7,7 +7,7 @@ stages:
 variables:
   AWS_DEFAULT_REGION: "us-east-1"
   # Global source (Your Dev Account ECR)
-  DEV_ECR_URL: ""
+  DEV_ECR_URL: "099014786457.dkr.ecr.us-east-1.amazonaws.com/fairappservices/lambda-api-1"
 
 .auth:
   id_tokens:
@@ -19,6 +19,7 @@ variables:
   image: docker:24.0.5
   services: [docker:24.0.5-dind]
   before_script:
+    - apk add --no-cache aws-cli
     - |
       export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" \
       $(aws sts assume-role-with-web-identity \
@@ -38,6 +39,7 @@ build_and_deploy_dev:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "develop"'
   script:
+    - cd Application_template
     - docker build -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
     - apk add --no-cache aws-cli
