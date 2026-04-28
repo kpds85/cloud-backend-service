@@ -1,38 +1,82 @@
 stages:
-  - build
-  - deploy
+  - build_dev
+  - deploy_dev
+  - deploy_test
+  - deploy_prod
 
 variables:
   AWS_DEFAULT_REGION: "us-east-1"
+  # Global source (Your Dev Account ECR)
+  DEV_ECR_URL: ""
 
 .auth:
   id_tokens:
-    GITLAB_OIDC_TOKEN:  
+    GITLAB_OIDC_TOKEN:
       aud: https://gitlab.com
 
-before_script:
+.aws_base:
+  extends: .auth
+  image: docker:24.0.5
+  services: [docker:24.0.5-dind]
+  before_script:
     - |
-      # Install tools (Required for hashicorp/terraform image)
-      apk add --no-cache curl unzip bash aws-cli libc6-compat
-      
-      echo "DEBUG: Attempting to assume role: ${AWS_DEPLOY_ROLE_ARN}"
-      
-      # Assume Role and Export Credentials
       export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" \
       $(aws sts assume-role-with-web-identity \
         --role-arn "${AWS_DEPLOY_ROLE_ARN}" \
-        --role-session-name "GitLab-TF-${CI_PIPELINE_ID}" \
+        --role-session-name "GitLab-Session-${CI_PIPELINE_ID}" \
         --web-identity-token "${GITLAB_OIDC_TOKEN}" \
         --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' \
         --output text))
-        echo "DEBUG: Successfully assumed role and set AWS credentials, value of AWS_ACCESS_KEY_ID is ${AWS_ACCESS_KEY_ID}"
+      aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $ECR_REPO_URL
 
-build_and_push_appimage:
- stage: build
- image: docker:24.0.5
- services: [docker:24.0.5-dind]
- rules:
-  - if: '$CI_COMMIT_BRANCH == "develop"'
- extends: [.auth]
- stage: build
- script: ["ls"]
+# 1. BUILD & DEPLOY DEV (Develop branch or Merge Requests)
+build_and_deploy_dev:
+  extends: .aws_base
+  stage: build_dev
+  environment: dev
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+  script:
+    - docker build -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
+    - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    - apk add --no-cache aws-cli
+    # - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
+    - echo "Deployment to Dev will be done once uncommented the lamda update code in pipeline !!!"
+
+# 2. PROMOTE TO TEST (Matches v1.0.0-rc1)
+deploy_test:
+  extends: .aws_base
+  stage: deploy_test
+  environment: test
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+-rc\d+$/'
+  script:
+    # Login to Dev to pull source
+    - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $DEV_ECR_URL
+    - docker pull $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA
+    # Re-tag and Push to Test ECR
+    - docker tag $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    - apk add --no-cache aws-cli
+    - echo "Deployment to Test will be done once uncommented the lamda update code in pipeline !!!"
+    # - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
+
+# 3. PROMOTE TO PROD (Matches v1.0.0)
+deploy_prod:
+  extends: .aws_base
+  stage: deploy_prod
+  environment: prod
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+      when: manual
+  script:
+    # Login to Dev to pull source
+    - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $DEV_ECR_URL
+    - docker pull $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA
+    # Re-tag and Push to Prod ECR
+    - docker tag $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    - apk add --no-cache aws-cli
+    - echo "Deployment to Prod will be done once uncommented the lamda update code in pipeline !!!"
+    # - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
