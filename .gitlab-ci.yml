@@ -23,7 +23,6 @@ variables:
   before_script:
     - apk add --no-cache aws-cli
     - |
-      
       export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" \
       $(aws sts assume-role-with-web-identity \
         --role-arn "${AWS_DEPLOY_ROLE_ARN}" \
@@ -32,11 +31,13 @@ variables:
         --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' \
         --output text))
       
-      export $(aws sts assume-role 
-      --role-arn "arn:aws:iam::099014786457:role/FAIRAPPRoleContainerRegistryFullAccess" 
-      --role-session-name "GitLabDockerBuild" 
+      # Capture the output into a variable first
+      KST=$(aws sts assume-role --role-arn "arn:aws:iam::099014786457:role/FAIRAPPRoleContainerRegistryFullAccess" --role-session-name "GitLabDockerBuild" --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
 
-      | jq -r '.Credentials | "AWS_ACCESS_KEY_ID=\(.AccessKeyId) AWS_SECRET_ACCESS_KEY=\(.SecretAccessKey) AWS_SESSION_TOKEN=\(.SessionToken)"')
+      # Split and export the credentials
+      export AWS_ACCESS_KEY_ID=$(echo $KST | awk '{print $1}')
+      export AWS_SECRET_ACCESS_KEY=$(echo $KST | awk '{print $2}')
+      export AWS_SESSION_TOKEN=$(echo $KST | awk '{print $3}')
 
       aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $ECR_REPO_URL
 
