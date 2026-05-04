@@ -8,7 +8,7 @@ variables:
   AWS_DEFAULT_REGION: "us-east-1"
   # Global source (Your Dev Account ECR)
   ECR_ROLE_ARN: "arn:aws:iam::099014786457:role/FAIRAPPRoleContainerRegistryFullAccess"
-  DEV_ECR_URL: "099014786457.dkr.ecr.us-east-1.amazonaws.com/fairappservices/lambda-api-1"
+  DEV_ECR_URL: "099014786457.dkr.ecr.us-east-1.amazonaws.com/lambda-api-1"
 
 
 .auth:
