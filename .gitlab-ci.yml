@@ -53,7 +53,8 @@ build_and_deploy_dev:
     - cd Application_template
     - docker build -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA} --timeout 30"
+    - aws lambda update-function-code --function-name api-handler-dev --image-uri $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    - aws lambda update-function-configuration --function-name api-handler-dev --timeout 30    
     - echo "Deployment to Dev will be done once uncommented the lamda update code in pipeline !!!"
 
 # 2. PROMOTE TO TEST (Matches v1.0.0-rc1)
