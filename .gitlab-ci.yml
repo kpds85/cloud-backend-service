@@ -51,11 +51,17 @@ build_and_deploy_dev:
     - if: '$CI_COMMIT_BRANCH == "develop"'
   script:
     - cd Application_template
-    - docker build -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
+    # 1. Added --platform and --provenance to fix the "Image Manifest" error
+    - docker build --platform linux/amd64 --provenance=false -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    # 2. Update the function code
     - aws lambda update-function-code --function-name api-handler-dev --image-uri $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    # 3. WAIT for the update to finish to avoid "ResourceConflictException"
+    - echo "Waiting for Lambda update to complete..."
+    - aws lambda wait function-updated --function-name api-handler-dev
+    # 4. Now update the configuration (timeout)
     - aws lambda update-function-configuration --function-name api-handler-dev --timeout 30    
-    - echo "Deployment to Dev will be done once uncommented the lamda update code in pipeline !!!"
+    - echo "Deployment to Dev successful!"
 
 # 2. PROMOTE TO TEST (Matches v1.0.0-rc1)
 deploy_test:
