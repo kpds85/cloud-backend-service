@@ -7,7 +7,9 @@ stages:
 variables:
   AWS_DEFAULT_REGION: "us-east-1"
   # Global source (Your Dev Account ECR)
-  DEV_ECR_URL: "099014786457.dkr.ecr.us-east-1.amazonaws.com/fairappservices/lambda-api-1"
+  ECR_ROLE_ARN: "arn:aws:iam::099014786457:role/FAIRAPPRoleContainerRegistryFullAccess"
+  DEV_ECR_URL: "099014786457.dkr.ecr.us-east-1.amazonaws.com/lambda-api-1"
+
 
 .auth:
   id_tokens:
@@ -28,6 +30,15 @@ variables:
         --web-identity-token "${GITLAB_OIDC_TOKEN}" \
         --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' \
         --output text))
+      
+      # Capture the output into a variable first
+      KST=$(aws sts assume-role --role-arn "arn:aws:iam::099014786457:role/FAIRAPPRoleContainerRegistryFullAccess" --role-session-name "GitLabDockerBuild" --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+
+      # Split and export the credentials
+      export AWS_ACCESS_KEY_ID=$(echo $KST | awk '{print $1}')
+      export AWS_SECRET_ACCESS_KEY=$(echo $KST | awk '{print $2}')
+      export AWS_SESSION_TOKEN=$(echo $KST | awk '{print $3}')
+
       aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $ECR_REPO_URL
 
 # 1. BUILD & DEPLOY DEV (Develop branch or Merge Requests)
@@ -40,10 +51,17 @@ build_and_deploy_dev:
     - if: '$CI_COMMIT_BRANCH == "develop"'
   script:
     - cd Application_template
-    - docker build -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
+    # 1. Added --platform and --provenance to fix the "Image Manifest" error
+    - docker build --platform linux/amd64 --provenance=false -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    # - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
-    - echo "Deployment to Dev will be done once uncommented the lamda update code in pipeline !!!"
+    # 2. Update the function code
+    - aws lambda update-function-code --function-name api-handler-dev --image-uri $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    # 3. WAIT for the update to finish to avoid "ResourceConflictException"
+    - echo "Waiting for Lambda update to complete..."
+    - aws lambda wait function-updated --function-name api-handler-dev
+    # 4. Now update the configuration (timeout)
+    - aws lambda update-function-configuration --function-name api-handler-dev --timeout 30    
+    - echo "Deployment to Dev successful!"
 
 # 2. PROMOTE TO TEST (Matches v1.0.0-rc1)
 deploy_test:
@@ -60,7 +78,7 @@ deploy_test:
     - docker tag $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
     - echo "Deployment to Test will be done once uncommented the lamda update code in pipeline !!!"
-    # - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
+    - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
 
 # 3. PROMOTE TO PROD (Matches v1.0.0)
 deploy_prod:
@@ -78,4 +96,4 @@ deploy_prod:
     - docker tag $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
     - echo "Deployment to Prod will be done once uncommented the lamda update code in pipeline !!!"
-    # - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
+    - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
