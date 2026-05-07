@@ -50,5 +50,8 @@ def handler(event, context):
 
     return {
         'statusCode': 200,
-        'body': results
+        'headers': {
+            'Content-Type': 'application/json'
+        },
+        'body': json.dumps(results)
     }
