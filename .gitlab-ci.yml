@@ -73,8 +73,12 @@ deploy_test:
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+-rc\d+$/'
   script:
-    # ... (Keep your ECR pull/tag/push logic) ...
-    - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $DEV_ECR_URL
+    - docker pull $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA
+    # Re-tag and Push to Test ECR
+    - docker tag $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA    
+
     
     # GITOPS UPDATE: Update the TEST folder in IaC repo
     - apk add --no-cache jq git
@@ -98,7 +102,11 @@ deploy_prod:
       when: manual
   script:
     # ... (Keep your ECR pull/tag/push logic) ...
-    - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $DEV_ECR_URL
+    - docker pull $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA
+    # Re-tag and Push to Test ECR
+    - docker tag $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA  
 
     # GITOPS UPDATE: Update the PROD folder in IaC repo
     - apk add --no-cache jq git
