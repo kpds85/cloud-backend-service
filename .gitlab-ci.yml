@@ -54,7 +54,7 @@ build_and_deploy_dev:
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
     
     # NEW GITOPS STEPS:
-    - apk add --no-cache jq git
+    - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
     - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}"
     
     # Trigger IaC Pipeline via API
@@ -80,7 +80,7 @@ deploy_test:
 
     
     # GITOPS UPDATE: Update the TEST folder in IaC repo
-    - apk add --no-cache jq git
+    - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
     - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}"
     
     # Trigger IaC Pipeline (Targeting the 'main' branch or 'test' branch)
@@ -106,7 +106,7 @@ deploy_prod:
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA  
 
     # GITOPS UPDATE: Update the PROD folder in IaC repo
-    - apk add --no-cache jq git
+    - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
     - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}"
 
     # Trigger IaC Pipeline
