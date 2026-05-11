@@ -1,0 +1,22 @@
+#!/bin/bash
+set -e
+
+# Inputs from pipeline
+ENV=$1
+VERSION=$2
+IAC_REPO_URL="https://project_${IAC_PROJECT_ID}_bot:${IAC_ACCESS_TOKEN}@://gitlab.com"
+
+# 1. Clone IaC Repo
+git clone $IAC_REPO_URL iac-tmp
+cd iac-tmp
+
+# 2. Update JSON using jq (Assumes file is in environments/<env>/ folder)
+FILE_PATH="IAC_template/environments/${ENV}/versions.auto.tfvars.json"
+jq --arg ver "$VERSION" '.lambda_service_versions["lambda-api-1"] = $ver' $FILE_PATH > tmp.json && mv tmp.json $FILE_PATH
+
+# 3. Commit and Push
+git config user.email "app-pipeline@gitlab.com"
+git config user.name "App Pipeline"
+git add $FILE_PATH
+git commit -m "chore($ENV): update lambda-api-1 to $VERSION"
+git push origin HEAD:develop # Push to the branch that triggers your IaC

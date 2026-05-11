@@ -7,8 +7,10 @@ stages:
 variables:
   AWS_DEFAULT_REGION: "us-east-1"
   # Global source (Your Dev Account ECR)
+  # FAIRAPPRoleContainerRegistryFullAccess To be removed from IAM once proved to be not required.
   ECR_ROLE_ARN: "arn:aws:iam::099014786457:role/FAIRAPPRoleContainerRegistryFullAccess"
   DEV_ECR_URL: "099014786457.dkr.ecr.us-east-1.amazonaws.com/lambda-api-1"
+  IAC_PROJECT_ID: "81287792"
 
 
 .auth:
@@ -46,22 +48,22 @@ build_and_deploy_dev:
   extends: .aws_base
   stage: build_dev
   environment: dev
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == "develop"'
   script:
     - cd Application_template
-    # 1. Added --platform and --provenance to fix the "Image Manifest" error
     - docker build --platform linux/amd64 --provenance=false -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    # 2. Update the function code
-    - aws lambda update-function-code --function-name api-handler-dev --image-uri $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    # 3. WAIT for the update to finish to avoid "ResourceConflictException"
-    - echo "Waiting for Lambda update to complete..."
-    - aws lambda wait function-updated --function-name api-handler-dev
-    # 4. Now update the configuration (timeout)
-    - aws lambda update-function-configuration --function-name api-handler-dev --timeout 30    
-    - echo "Deployment to Dev successful!"
+    
+    # NEW GITOPS STEPS:
+    - apk add --no-cache jq git
+    - chmod +x ../update_iac.sh
+    - ../update_iac.sh dev $CI_COMMIT_SHORT_SHA
+    
+    # Trigger IaC Pipeline via API
+    - |
+      curl --request POST \
+        --form token=$IAC_PIPELINE_TRIGGER_TOKEN \
+        --form ref=develop \
+        "https://gitlab.com{IAC_PROJECT_ID}/trigger/pipeline"
 
 # 2. PROMOTE TO TEST (Matches v1.0.0-rc1)
 deploy_test:
@@ -71,16 +73,22 @@ deploy_test:
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+-rc\d+$/'
   script:
-    # Login to Dev to pull source
-    - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $DEV_ECR_URL
-    - docker pull $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA
-    # Re-tag and Push to Test ECR
-    - docker tag $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    # ... (Keep your ECR pull/tag/push logic) ...
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    - echo "Deployment to Test will be done once uncommented the lamda update code in pipeline !!!"
-    - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
+    
+    # GITOPS UPDATE: Update the TEST folder in IaC repo
+    - apk add --no-cache jq git
+    - chmod +x ./update_iac.sh
+    # We pass 'test' as the environment and the Tag as the version
+    - ./update_iac.sh test $CI_COMMIT_TAG
+    
+    # Trigger IaC Pipeline (Targeting the 'main' branch or 'test' branch)
+    - |
+      curl --request POST \
+        --form token=$IAC_PIPELINE_TRIGGER_TOKEN \
+        --form ref=main \
+        "https://gitlab.com{IAC_PROJECT_ID}/trigger/pipeline"
 
-# 3. PROMOTE TO PROD (Matches v1.0.0)
 deploy_prod:
   extends: .aws_base
   stage: deploy_prod
@@ -89,11 +97,18 @@ deploy_prod:
     - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
       when: manual
   script:
-    # Login to Dev to pull source
-    - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $DEV_ECR_URL
-    - docker pull $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA
-    # Re-tag and Push to Prod ECR
-    - docker tag $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    # ... (Keep your ECR pull/tag/push logic) ...
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    - echo "Deployment to Prod will be done once uncommented the lamda update code in pipeline !!!"
-    - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
+
+    # GITOPS UPDATE: Update the PROD folder in IaC repo
+    - apk add --no-cache jq git
+    - chmod +x ./update_iac.sh
+    - ./update_iac.sh prod $CI_COMMIT_TAG
+
+    # Trigger IaC Pipeline
+    - |
+      curl --request POST \
+        --form token=$IAC_PIPELINE_TRIGGER_TOKEN \
+        --form ref=main \
+        "https://gitlab.com{IAC_PROJECT_ID}/trigger/pipeline"
+
