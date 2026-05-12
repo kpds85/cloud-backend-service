@@ -77,11 +77,10 @@ deploy_test:
     
     # GITOPS UPDATE: Update the TEST folder in IaC repo
     - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
-    - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}"
+    - bash "${CI_PROJECT_DIR}/update-versions.sh" test "${CI_COMMIT_SHORT_SHA}"
     
     # Trigger IaC Pipeline via API
-    - echo "You have created a RC tag , IAC Pipeline is triggered with RC tag <To be implemented .....> "
-    - echo "Time to raise a pull request to stage and check the staging plan ............>"
+    - echo "You have created a RC tag , IAC Pipeline is triggered with RC tag by making commits to test folder <To be implemented .....> "
 
 deploy_prod:
   extends: .aws_base
@@ -103,6 +102,6 @@ deploy_prod:
     - bash "${CI_PROJECT_DIR}/update-versions.sh" prod "${CI_COMMIT_SHORT_SHA}"
 
     # Trigger IaC Pipeline via API
-    - echo "You have created a final release tag , IAC Pipeline is triggered with Release tag .....> "
-    - echo "Time to raise a pull request to main and check the production plan ............>"
+    - echo "You have created a final release tag , IAC Pipeline is triggered with Release tag by making commits to prod folder.....> "
+
 
