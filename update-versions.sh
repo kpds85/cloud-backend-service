@@ -4,7 +4,7 @@ set -e
 # Inputs from pipeline
 ENV=$1
 VERSION=$2
-IAC_REPO_URL="https://oauth2:${IAC_ACCESS_TOKEN}@://gitlab.com/qg2026/fair-template-project.git"
+IAC_REPO_URL="https://oauth2:${IAC_ACCESS_TOKEN}@${CI_PROJECT_URL#https://}.git"
 
 # 1. Clone IaC Repo
 git clone $IAC_REPO_URL iac-tmp
@@ -19,4 +19,4 @@ git config user.email "app-pipeline@gitlab.com"
 git config user.name "App Pipeline"
 git add $FILE_PATH
 git commit -m "chore($ENV): update lambda-api-1 to $VERSION"
-git push origin HEAD:develop # Push to the branch that triggers your IaC
+git push origin -o ci.skip HEAD:develop # Push to the branch that triggers your IaC
