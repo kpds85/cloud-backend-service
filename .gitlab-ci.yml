@@ -58,11 +58,7 @@ build_and_deploy_dev:
     - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}"
     
     # Trigger IaC Pipeline via API
-    - |
-      curl --request POST \
-        --form token=$IAC_PIPELINE_TRIGGER_TOKEN \
-        --form ref=develop \
-        "https://gitlab.com{IAC_PROJECT_ID}/trigger/pipeline"
+    - echo "IAC Pipeline is triggered with url <To be implemented .....> "
 
 # 2. PROMOTE TO TEST (Matches v1.0.0-rc1)
 deploy_test:
@@ -83,12 +79,8 @@ deploy_test:
     - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
     - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}"
     
-    # Trigger IaC Pipeline (Targeting the 'main' branch or 'test' branch)
-    - |
-      curl --request POST \
-        --form token=$IAC_PIPELINE_TRIGGER_TOKEN \
-        --form ref=main \
-        "https://gitlab.com{IAC_PROJECT_ID}/trigger/pipeline"
+    # Trigger IaC Pipeline via API
+    - echo "IAC Pipeline is triggered with url <To be implemented .....> "
 
 deploy_prod:
   extends: .aws_base
@@ -109,10 +101,6 @@ deploy_prod:
     - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
     - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}"
 
-    # Trigger IaC Pipeline
-    - |
-      curl --request POST \
-        --form token=$IAC_PIPELINE_TRIGGER_TOKEN \
-        --form ref=main \
-        "https://gitlab.com{IAC_PROJECT_ID}/trigger/pipeline"
+    # Trigger IaC Pipeline via API
+    - echo "IAC Pipeline is triggered with url <To be implemented .....> "
 
