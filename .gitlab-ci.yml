@@ -58,7 +58,7 @@ build_and_deploy_dev:
     - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}"
     
     # Trigger IaC Pipeline via API
-    - echo "IAC Pipeline is triggered with url <To be implemented .....> "
+    - echo "IAC Pipeline is triggered with developer feature branch commit <To be implemented .....> "
 
 # 2. PROMOTE TO TEST (Matches v1.0.0-rc1)
 deploy_test:
@@ -80,7 +80,8 @@ deploy_test:
     - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}"
     
     # Trigger IaC Pipeline via API
-    - echo "IAC Pipeline is triggered with url <To be implemented .....> "
+    - echo "You have created a RC tag , IAC Pipeline is triggered with RC tag <To be implemented .....> "
+    - echo "Time to raise a pull request to stage and check the staging plan ............>"
 
 deploy_prod:
   extends: .aws_base
@@ -99,8 +100,9 @@ deploy_prod:
 
     # GITOPS UPDATE: Update the PROD folder in IaC repo
     - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
-    - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}"
+    - bash "${CI_PROJECT_DIR}/update-versions.sh" prod "${CI_COMMIT_SHORT_SHA}"
 
     # Trigger IaC Pipeline via API
-    - echo "IAC Pipeline is triggered with url <To be implemented .....> "
+    - echo "You have created a final release tag , IAC Pipeline is triggered with Release tag .....> "
+    - echo "Time to raise a pull request to main and check the production plan ............>"
 

@@ -1,3 +1,5 @@
+from datetime import date
+
 import boto3
 import pymysql
 import os
@@ -35,7 +37,7 @@ def handler(event, context):
             database=db_name,
             connect_timeout=5
         )
-        results['db_status'] = f"SUCCESS: Connected to database '{db_name}' on {db_host}"
+        results['db_status'] = f"SUCCESS: Connected to database '{db_name}' on {db_host} as user '{db_user}' at timestamp {date.today()} "
         conn.close()
     except Exception as e:
         results['db_status'] = f"FAILED RDS: {str(e)}"
