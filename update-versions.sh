@@ -5,7 +5,7 @@ set -e
 ENV=$1
 VERSION=$2
 IAC_ACCESS_TOKEN=$3
-IAC_REPO_URL="https://oauth2:${IAC_ACCESS_TOKEN}@${CI_PROJECT_URL#https://}.git"
+IAC_REPO_URL="https://admin:${IAC_ACCESS_TOKEN}@gitlab.com/qg2026/fair-app-template-project.git"
 
 # 1. Clone IaC Repo
 git clone $IAC_REPO_URL iac-tmp
