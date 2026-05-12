@@ -4,7 +4,7 @@ set -e
 # Inputs from pipeline
 ENV=$1
 VERSION=$2
-git clone https://<username>:<personal_token>@
+
 IAC_REPO_URL="https://oauth2:${IAC_ACCESS_TOKEN}@${CI_PROJECT_URL#https://}.git"
 
 # 1. Clone IaC Repo
