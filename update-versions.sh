@@ -4,8 +4,8 @@ set -e
 # Inputs from pipeline
 ENV=$1
 VERSION=$2
-IAC_ACCESS_TOKEN=$3
-IAC_REPO_URL="https://admin:${IAC_ACCESS_TOKEN}@gitlab.com/qg2026/fair-app-template-project.git"
+git clone https://<username>:<personal_token>@
+IAC_REPO_URL="https://oauth2:${IAC_ACCESS_TOKEN}@${CI_PROJECT_URL#https://}.git"
 
 # 1. Clone IaC Repo
 git clone $IAC_REPO_URL iac-tmp
