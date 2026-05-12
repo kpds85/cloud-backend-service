@@ -55,7 +55,7 @@ build_and_deploy_dev:
     
     # NEW GITOPS STEPS:
     - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
-    - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}"
+    - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}" "${IAC_ACCESS_TOKEN}"
     
     # Trigger IaC Pipeline via API
     - |
