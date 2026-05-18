@@ -58,7 +58,26 @@ build_and_deploy_dev:
     - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}"
     
     # Trigger IaC Pipeline via API
-    - echo "IAC Pipeline is triggered with developer feature branch commit <To be implemented .....> "
+    - echo "IAC Pipeline is triggered with developer feature branch commit to dev/versions.auto.tfvars.json<To be implemented .....> "
+
+    # 1. BUILD & DEPLOY DEV (Develop branch or Merge Requests)
+build_and_deploy_stabledev:
+  extends: .aws_base
+  stage: build_dev
+  environment: stable-dev
+  rules:
+    - when: manual
+  script:
+    - cd Application_template
+    - docker build --platform linux/amd64 --provenance=false -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
+    - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    
+    # NEW GITOPS STEPS:
+    - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
+    - bash "${CI_PROJECT_DIR}/update-versions.sh" stable-dev "${CI_COMMIT_SHORT_SHA}"
+    
+    # Trigger IaC Pipeline via API
+    - echo "IAC Pipeline is triggered with stable main branch commit stable-dev/versions.auto.tfvars.json<To be implemented .....> "
 
 # 2. PROMOTE TO TEST (Matches v1.0.0-rc1)
 deploy_test:
@@ -67,6 +86,7 @@ deploy_test:
   environment: test
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+-rc\d+$/'
+    - when: manual
   script:
     - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $DEV_ECR_URL
     - docker pull $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA
@@ -77,15 +97,16 @@ deploy_test:
     
     # GITOPS UPDATE: Update the TEST folder in IaC repo
     - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
-    - bash "${CI_PROJECT_DIR}/update-versions.sh" test "${CI_COMMIT_SHORT_SHA}"
+    - bash "${CI_PROJECT_DIR}/update-versions.sh" staging "${CI_COMMIT_SHORT_SHA}"
     
     # Trigger IaC Pipeline via API
-    - echo "You have created a RC tag , IAC Pipeline is triggered with RC tag by making commits to test folder <To be implemented .....> "
+    - echo "You have created a RC tag , IAC Pipeline will commit to main branch with tag version at staging/versions.auto.tfvars.json <To be implemented .....> "
 
 deploy_prod:
   extends: .aws_base
   stage: deploy_prod
   environment: prod
+  when: manual
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
       when: manual
@@ -102,6 +123,6 @@ deploy_prod:
     - bash "${CI_PROJECT_DIR}/update-versions.sh" prod "${CI_COMMIT_SHORT_SHA}"
 
     # Trigger IaC Pipeline via API
-    - echo "You have created a final release tag , IAC Pipeline is triggered with Release tag by making commits to prod folder.....> "
+    - echo "You have created a release tag , IAC Pipeline will commit to main branch with tag version at prod/versions.auto.tfvars.json <To be implemented .....> "
 
 
