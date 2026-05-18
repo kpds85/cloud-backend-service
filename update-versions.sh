@@ -8,16 +8,18 @@ if [[ -z "$ENV" || -z "$VERSION" ]]; then
   exit 1
 fi
 
-if [[ -z "$ENV" == "dev" ]]; then
+case "$ENV" in
+  dev)
     branch="develop"
-elif [[ -z "$ENV" == "prod" ]]; then
+    ;;
+  prod|staging|stable-dev)
     branch="main"
-elif [[ -z "$ENV" == "staging" ]]; then
-    branch="main"
-elif [[ -z "$ENV" == "stable-dev" ]]; then
-    branch="main"
-  exit 1
-fi
+    ;;
+  *)
+    echo "Unsupported environment: $ENV"
+    exit 1
+    ;;
+esac
 
 IAC_REPO_URL="https://oauth2:${IAC_ACCESS_TOKEN}@gitlab.com/qg2026/fair-template-project.git"
 

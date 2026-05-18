@@ -1,6 +1,5 @@
 stages:
   - build_dev
-  - deploy_dev
   - deploy_test
   - deploy_prod
 
@@ -48,6 +47,10 @@ build_and_deploy_dev:
   extends: .aws_base
   stage: build_dev
   environment: dev
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME != "main"'
+    - if: '$CI_COMMIT_BRANCH != "main" && $CI_COMMIT_TAG == null'
+    - when: never
   script:
     - cd Application_template
     - docker build --platform linux/amd64 --provenance=false -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
@@ -66,7 +69,9 @@ build_and_deploy_stabledev:
   stage: build_dev
   environment: stable-dev
   rules:
-    - when: manual
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_COMMIT_TAG == null'
+    - when: never
   script:
     - cd Application_template
     - docker build --platform linux/amd64 --provenance=false -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
@@ -85,8 +90,8 @@ deploy_test:
   stage: deploy_test
   environment: test
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+-rc\d+$/'
-    - when: manual
+    - if: '$CI_COMMIT_TAG =~ /.*-rc.*/'
+    - when: never
   script:
     - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $DEV_ECR_URL
     - docker pull $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA
@@ -106,10 +111,9 @@ deploy_prod:
   extends: .aws_base
   stage: deploy_prod
   environment: prod
-  when: manual
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
-      when: manual
+    - if: '$CI_COMMIT_TAG =~ /^[0-9]+\.[0-9]+\.[0-9]+$/'
+    - when: never
   script:
     # ... (Keep your ECR pull/tag/push logic) ...
     - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $DEV_ECR_URL
