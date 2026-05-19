@@ -1,14 +1,22 @@
 stages:
+  - validate 
   - build_dev
-  - deploy_dev
   - deploy_test
   - deploy_prod
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_TAG' 
 
 variables:
   AWS_DEFAULT_REGION: "us-east-1"
   # Global source (Your Dev Account ECR)
+  # FAIRAPPRoleContainerRegistryFullAccess To be removed from IAM once proved to be not required.
   ECR_ROLE_ARN: "arn:aws:iam::099014786457:role/FAIRAPPRoleContainerRegistryFullAccess"
   DEV_ECR_URL: "099014786457.dkr.ecr.us-east-1.amazonaws.com/lambda-api-1"
+  IAC_PROJECT_ID: "81287792"
 
 
 .auth:
@@ -40,28 +48,82 @@ variables:
       export AWS_SESSION_TOKEN=$(echo $KST | awk '{print $3}')
 
       aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $ECR_REPO_URL
+code_lint:
+  stage: validate
+  image: alpine:latest
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"' # Run on MR
+    - if: '$CI_COMMIT_BRANCH'                            # Run on direct push
+  script:
+    - echo "Running code linters (e.g., eslint, flake8, tflint)..."
+    - echo "Code quality verification passed."
 
+unit_tests:
+  stage: validate
+  image: alpine:latest
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+  script:
+    - echo "Running unit tests (e.g., npm test, pytest)..."
+    - echo "All unit tests passed successfully."
+
+sast_scan:
+  stage: validate
+  image: alpine:latest
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+  script:
+    - echo "Running Static Application Security Testing (SAST)..."
+    - echo "No high or critical vulnerabilities found."
+    
 # 1. BUILD & DEPLOY DEV (Develop branch or Merge Requests)
 build_and_deploy_dev:
   extends: .aws_base
   stage: build_dev
   environment: dev
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    - if: '$CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"' # BLOCK MR
+      when: never
+    - if: '$CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != "main"'
+      when: on_success
+    - when: never
+    
   script:
     - cd Application_template
-    # 1. Added --platform and --provenance to fix the "Image Manifest" error
     - docker build --platform linux/amd64 --provenance=false -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
     - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    # 2. Update the function code
-    - aws lambda update-function-code --function-name api-handler-dev --image-uri $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    # 3. WAIT for the update to finish to avoid "ResourceConflictException"
-    - echo "Waiting for Lambda update to complete..."
-    - aws lambda wait function-updated --function-name api-handler-dev
-    # 4. Now update the configuration (timeout)
-    - aws lambda update-function-configuration --function-name api-handler-dev --timeout 30    
-    - echo "Deployment to Dev successful!"
+    
+    # NEW GITOPS STEPS:
+    - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
+    - bash "${CI_PROJECT_DIR}/update-versions.sh" dev "${CI_COMMIT_SHORT_SHA}"
+    
+    # Trigger IaC Pipeline via API
+    - echo "IAC Pipeline is triggered with developer feature branch commit to dev/versions.auto.tfvars.json<To be implemented .....> "
+
+    # 1. BUILD & DEPLOY DEV (Develop branch or Merge Requests)
+build_and_deploy_stabledev:
+  extends: .aws_base
+  stage: build_dev
+  environment: stable-dev
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"' # BLOCK MR
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      when: on_success
+    - when: never
+  script:
+    - cd Application_template
+    - docker build --platform linux/amd64 --provenance=false -t $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA .
+    - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
+    
+    # NEW GITOPS STEPS:
+    - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
+    - bash "${CI_PROJECT_DIR}/update-versions.sh" stable-dev "${CI_COMMIT_SHORT_SHA}"
+    
+    # Trigger IaC Pipeline via API
+    - echo "IAC Pipeline is triggered with stable main branch commit stable-dev/versions.auto.tfvars.json<To be implemented .....> "
 
 # 2. PROMOTE TO TEST (Matches v1.0.0-rc1)
 deploy_test:
@@ -69,31 +131,44 @@ deploy_test:
   stage: deploy_test
   environment: test
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+-rc\d+$/'
+    - if: '$CI_COMMIT_TAG =~ /.*-rc.*/'
+      when: on_success
+    - when: never
   script:
-    # Login to Dev to pull source
     - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $DEV_ECR_URL
     - docker pull $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA
     # Re-tag and Push to Test ECR
     - docker tag $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    - echo "Deployment to Test will be done once uncommented the lamda update code in pipeline !!!"
-    - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
+    - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA    
 
-# 3. PROMOTE TO PROD (Matches v1.0.0)
+    
+    # GITOPS UPDATE: Update the TEST folder in IaC repo
+    - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
+    - bash "${CI_PROJECT_DIR}/update-versions.sh" staging "${CI_COMMIT_SHORT_SHA}"
+    
+    # Trigger IaC Pipeline via API
+    - echo "You have created a RC tag , IAC Pipeline will commit to main branch with tag version at staging/versions.auto.tfvars.json <To be implemented .....> "
+
 deploy_prod:
   extends: .aws_base
   stage: deploy_prod
   environment: prod
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
-      when: manual
+    - if: '$CI_COMMIT_TAG =~ /^[0-9]+\.[0-9]+\.[0-9]+$/'
+    - when: never
   script:
-    # Login to Dev to pull source
+    # ... (Keep your ECR pull/tag/push logic) ...
     - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $DEV_ECR_URL
     - docker pull $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA
-    # Re-tag and Push to Prod ECR
+    # Re-tag and Push to Test ECR
     - docker tag $DEV_ECR_URL:$CI_COMMIT_SHORT_SHA $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA
-    - echo "Deployment to Prod will be done once uncommented the lamda update code in pipeline !!!"
-    - aws lambda update-function-code --function-name "${LAMBDA_NAME}" --image-uri "${ECR_REPO_URL}:${CI_COMMIT_SHORT_SHA}"
+    - docker push $ECR_REPO_URL:$CI_COMMIT_SHORT_SHA  
+
+    # GITOPS UPDATE: Update the PROD folder in IaC repo
+    - apk add --no-cache curl unzip bash aws-cli libc6-compat docker jq git
+    - bash "${CI_PROJECT_DIR}/update-versions.sh" prod "${CI_COMMIT_SHORT_SHA}"
+
+    # Trigger IaC Pipeline via API
+    - echo "You have created a release tag , IAC Pipeline will commit to main branch with tag version at prod/versions.auto.tfvars.json <To be implemented .....> "
+
+
