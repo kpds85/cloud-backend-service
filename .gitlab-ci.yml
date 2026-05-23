@@ -16,7 +16,6 @@ variables:
   # FAIRAPPRoleContainerRegistryFullAccess To be removed from IAM once proved to be not required.
   ECR_ROLE_ARN: "arn:aws:iam::099014786457:role/FAIRAPPRoleContainerRegistryFullAccess"
   DEV_ECR_URL: "099014786457.dkr.ecr.us-east-1.amazonaws.com/lambda-api-1"
-  IAC_PROJECT_ID: "81287792"
 
 
 .auth:
