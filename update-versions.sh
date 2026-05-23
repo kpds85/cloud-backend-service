@@ -21,7 +21,7 @@ case "$ENV" in
     ;;
 esac
 
-IAC_REPO_URL="https://oauth2:${IAC_ACCESS_TOKEN}@gitlab.com/qg2026/fair-template-project.git"
+IAC_REPO_URL="https://oauth2:${IAC_ACCESS_TOKEN}@gitlab.com/qg052026/qg2026/fair-template-project.git"
 
 # 1. Clone specifically the 'main' branch to ensure we are up to date
 git clone -b "$branch" "$IAC_REPO_URL" iac-tmp
